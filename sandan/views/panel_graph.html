@@ -1,0 +1,58 @@
+<section id="panel-graph" class="panel">
+  <h2>GRAPH <span class="sgr-meta">(nodes / edges / violations)</span></h2>
+  <div id="graph-body" class="sgr-meta">waiting for unlock…</div>
+</section>
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+  async function load() {
+    const body = document.getElementById("graph-body");
+    if (!body) return;
+    try {
+      const r = await window.SANDAN.apiFetch("/api/graph");
+      const g = await r.json();
+      body.textContent = "";
+
+      const summary = document.createElement("p");
+      summary.className = "sgr-meta";
+      summary.textContent =
+        `nodes=${g.counts.nodes}  edges=${g.counts.edges}  ` +
+        `violations=${g.violations.length}`;
+      body.appendChild(summary);
+
+      if (!g.nodes.length) {
+        const p = document.createElement("p");
+        p.className = "sgr-meta";
+        p.textContent = "no nodes yet";
+        body.appendChild(p);
+      }
+      for (const n of g.nodes) {
+        const d = document.createElement("div");
+        d.className = "node sgr-info";
+        d.textContent =
+          `${n.host}:${n.port}  ` +
+          `banner=${n.banner || "—"}  conf=${n.confidence ?? "—"}`;
+        body.appendChild(d);
+      }
+      for (const e of g.edges) {
+        const d = document.createElement("div");
+        d.className = "edge sgr-meta";
+        d.textContent =
+          `→ ${e.from_node} → ${e.to_node} (${e.kind})  ` +
+          `${e.provenance || ""}`;
+        body.appendChild(d);
+      }
+      for (const v of g.violations) {
+        const d = document.createElement("div");
+        d.className = "violation sgr-err";
+        d.textContent = "! " + v;
+        body.appendChild(d);
+      }
+    } catch (e) {
+      body.textContent = "error: " + e.message;
+    }
+  }
+  document.addEventListener("sandan:unlocked", load);
+  if (window.SANDAN && window.SANDAN.getToken()) load();
+})();
+</script>

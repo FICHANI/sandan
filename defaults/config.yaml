@@ -1,0 +1,47 @@
+# SANDAN default configuration (spec 2.6, 7, 8, 11).
+# Every key has a safe default. Environment variables override these values
+# and are validated at boot. Invalid env values fall back to this file.
+# TODO: confirm every value at build time. Values marked ASSUMPTION are not
+#       stated in the spec and were chosen as safe defaults.
+
+# Bind and network exposure
+bind: 127.0.0.1            # SANDAN_BIND. Loopback only by default (spec 6.1).
+port: 8000                 # ASSUMPTION. Spec does not state a port. Confirm.
+allow_remote_bind: false   # Non-loopback requires this true AND TLS paths.
+tls_cert_path: null        # TODO: set only when allow_remote_bind is true.
+tls_key_path: null         # TODO: set only when allow_remote_bind is true.
+
+# Paths
+token_file: data/token     # SANDAN_TOKEN_FILE. Mode 0600 (spec 6.2).
+config_path: defaults/config.yaml   # SANDAN_CONFIG.
+scope_file: defaults/scope.yaml     # SANDAN_SCOPE.
+
+# Logging
+log_level: INFO            # SANDAN_LOG_LEVEL.
+
+# Governor and client (spec 2.5, 7, 11)
+rate: 8                    # requests per second cap. Spec 11 operational cap.
+                           # TODO: A6 describes failure above ~10 req/s. Stay at 8.
+timeout: 10                # seconds. httpx timeout (spec 7).
+retries: 3                 # bounded retries with exponential backoff (spec 7).
+per_host_concurrency: 1    # spec 7, net/client.py.
+redirects_followed: false  # redirects re-checked against scope before any follow (spec 6.5).
+
+# Persistence
+snapshot_s: 30             # derived snapshot interval (spec 4.3).
+stage1_required: true      # Stage 1 must complete before dependent assessment.
+
+# Budget (A7). Every network attempt debits 1.0; sweeps can go through
+# hundreds of candidates, so the ceiling is sized for a pentest workflow.
+budget_total: 500000
+
+# Input bounds
+max_input_bytes: 1048576   # ASSUMPTION. Spec says "bounded". 1 MiB placeholder. Confirm.
+
+# Origin allowlist (spec 6.3). Default is the local terminal origin only.
+allowed_origins:
+  - http://127.0.0.1:8000  # TODO: must match `port` above.
+  - http://localhost:8000  # TODO: must match `port` above.
+
+# Operator model (spec 6.4). Single operator only.
+operator_roles: [operator]

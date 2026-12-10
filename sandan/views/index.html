@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SANDAN</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0d1117; --fg:#c9d1d9; --dim:#6e7681; --bd:#30363d; }
+  * { box-sizing: border-box; }
+  body { font-family: monospace; background: var(--bg); color: var(--fg);
+         margin: 0; padding: 1rem; line-height: 1.4; }
+  a { color: #79c0ff; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           margin-bottom: 1rem; padding-bottom: .5rem;
+           border-bottom: 1px solid var(--bd); }
+  header h1 { font-size: 1.2rem; margin: 0; }
+  header .prompt { color: var(--dim); font-size: .9rem; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .panel { border: 1px solid var(--bd); border-radius: 4px; padding: 1rem;
+           min-width: 0; }
+  .panel h2 { margin: 0 0 .5rem 0; font-size: 1rem; color: var(--dim); }
+  .sgr-info{color:#6cb6ff}.sgr-ok{color:#56d364}.sgr-warn{color:#e3b341}
+  .sgr-err{color:#f85149}.sgr-find{color:#56d364;font-weight:bold}
+  .sgr-decoy{color:#6e7681;text-decoration:line-through}
+  .sgr-verdict{color:#d2a8ff}.sgr-link{color:#79c0ff;text-decoration:underline}
+  .sgr-meta{color:var(--dim)}
+  #panel-axioms li { padding: .15rem 0; }
+  #panel-axioms .reserved { opacity: .6; font-style: italic; }
+  #panel-graph .node { margin: .25rem 0; }
+  #panel-graph .edge { margin: .15rem 0 .15rem 1rem; }
+  #panel-ledger .bar { background: #21262d; height: 8px; border-radius: 4px;
+                       overflow: hidden; margin: .25rem 0; }
+  #panel-ledger .bar > div { height: 100%; background: #238636; }
+  #panel-ledger table { width: 100%; border-collapse: collapse;
+                        font-size: .85rem; margin-top: .5rem; }
+  #panel-ledger td, #panel-ledger th { padding: .15rem .3rem;
+                                       border-bottom: 1px solid var(--bd);
+                                       text-align: left; }
+  #login-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.85);
+                   display: none; align-items: center;
+                   justify-content: center; z-index: 100; }
+  #login-overlay.show { display: flex; }
+  #login-form { background: #161b22; padding: 2rem;
+                border: 1px solid var(--bd); border-radius: 6px;
+                min-width: 320px; }
+  #login-form h2 { margin: 0 0 .5rem 0; font-size: 1rem; }
+  #login-form input { width: 100%; padding: .5rem; margin: .5rem 0;
+                      background: #0d1117; border: 1px solid var(--bd);
+                      color: var(--fg); font-family: monospace; }
+  #login-form button { padding: .5rem 1rem; background: #238636;
+                       color: white; border: none; cursor: pointer;
+                       font-family: monospace; }
+  #login-form .error { color: #f85149; font-size: .85rem; min-height: 1.2em;
+                       margin: .25rem 0 0 0; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SANDAN <span class="sgr-meta">v3.2</span></h1>
+  <div class="prompt" id="prompt-line">sandan:0:— $ <span class="sgr-meta">…</span></div>
+</header>
+
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+  const TOKEN_KEY = "sandan-token";
+  const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+  const setToken = (t) => sessionStorage.setItem(TOKEN_KEY, t);
+  const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
+
+  async function apiFetch(path, opts) {
+    opts = opts || {};
+    const token = getToken();
+    if (!token) throw new Error("no-token");
+    const headers = Object.assign({}, opts.headers || {});
+    headers["Authorization"] = "Bearer " + token;
+    const r = await fetch(path, Object.assign({}, opts, { headers }));
+    if (r.status === 401) { clearToken(); throw new Error("unauthorized"); }
+    return r;
+  }
+
+  async function refreshPrompt() {
+    try {
+      const r = await apiFetch("/api/state");
+      const s = await r.json();
+      const host = (s.entry || "—").replace(/^https?:\/\//, "");
+      const el = document.getElementById("prompt-line");
+      if (!el) return;
+      el.textContent = `sandan:${s.stage}:${host} $ `;
+      const b = document.createElement("span");
+      b.className = "sgr-meta";
+      b.textContent = `${s.budget_balance} pts`;
+      el.appendChild(b);
+    } catch (e) { /* silent */ }
+  }
+
+  window.SANDAN = { apiFetch, getToken, setToken, clearToken, refreshPrompt };
+})();
+</script>
+
+<main>
+  {% include "panel_axioms.html" %}
+  {% include "panel_graph.html" %}
+  {% include "panel_ledger.html" %}
+</main>
+
+<div id="login-overlay" class="show">
+  <form id="login-form">
+    <h2>SANDAN — token required</h2>
+    <p class="sgr-meta">Paste the token from <code>data/token</code>.</p>
+    <input id="token-input" type="password" placeholder="token" autocomplete="off">
+    <button type="submit">Unlock</button>
+    <p class="error" id="login-error"></p>
+  </form>
+</div>
+
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+  const overlay = document.getElementById("login-overlay");
+  const form    = document.getElementById("login-form");
+  const input   = document.getElementById("token-input");
+  const err     = document.getElementById("login-error");
+
+  async function tryUnlock(token) {
+    window.SANDAN.setToken(token);
+    try {
+      const r = await fetch("/api/axioms",
+                            { headers: { "Authorization": "Bearer " + token } });
+      if (!r.ok) throw new Error("status " + r.status);
+      overlay.classList.remove("show");
+      err.textContent = "";
+      window.SANDAN.refreshPrompt();
+      document.dispatchEvent(new CustomEvent("sandan:unlocked"));
+      return true;
+    } catch (e) {
+      window.SANDAN.clearToken();
+      err.textContent = "unauthorized: " + e.message;
+      return false;
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const t = input.value.trim();
+    if (!t) { err.textContent = "token is empty"; return; }
+    tryUnlock(t);
+  });
+
+  if (window.SANDAN.getToken()) tryUnlock(window.SANDAN.getToken());
+})();
+</script>
+</body>
+</html>

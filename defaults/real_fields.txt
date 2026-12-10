@@ -1,0 +1,8 @@
+# Real field names (spec 8). A4: a field in this list is treated as truth.
+# Fallback if file is missing: inline set in stages/s4_field.py.
+# TODO: confirm full list with owner.
+waiver
+access_note
+Record
+final
+challenge_secret

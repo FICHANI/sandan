@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SANDAN · terminal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0d1117; --fg:#c9d1d9; --dim:#6e7681; --bd:#30363d; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font-family: monospace;
+         background: var(--bg); color: var(--fg); }
+  a { color: #79c0ff; }
+  .sgr-info{color:#6cb6ff}.sgr-ok{color:#56d364}.sgr-warn{color:#e3b341}
+  .sgr-err{color:#f85149}.sgr-find{color:#56d364;font-weight:bold}
+  .sgr-decoy{color:#6e7681;text-decoration:line-through}
+  .sgr-verdict{color:#d2a8ff}.sgr-link{color:#79c0ff;text-decoration:underline}
+  .sgr-meta{color:var(--dim)}
+  #axiom-bar { height: 1.5rem; overflow: hidden;
+               border-bottom: 1px solid var(--bd); position: relative;
+               white-space: nowrap; }
+  #axiom-track { display: inline-block; padding-left: 100%;
+                 animation: marquee 180s linear infinite;
+                 font-size: .85rem; }
+  @keyframes marquee { 0% { transform: translateX(0); }
+                       100% { transform: translateX(-100%); } }
+  #axiom-track .axiom-reserved { opacity: .55; font-style: italic; }
+  #prompt-line { padding: .5rem 1rem; border-bottom: 1px solid var(--bd);
+                 font-size: .9rem; color: #6cb6ff; }
+  #main-split { flex: 1; display: flex; min-height: 0; }
+  #stream { flex: 1; overflow-y: auto; padding: .5rem 1rem; }
+  #drawer { width: 40%; border-left: 1px solid var(--bd); overflow-y: auto;
+            padding: .5rem 1rem; background: #010409; }
+  #drawer .drawer-content .card-head { font-weight: bold; margin-bottom: .5rem; }
+  #drawer .drawer-content .card-table { border-collapse: collapse; width: 100%; }
+  #drawer .drawer-content th { color: var(--dim); text-align: left;
+                                padding: .15rem .5rem .15rem 0;
+                                font-weight: normal; vertical-align: top;
+                                white-space: nowrap; }
+  #drawer .drawer-content td { padding: .15rem 0; word-break: break-all; }
+  #drawer .drawer-content pre { white-space: pre-wrap; font-size: .85rem; }
+  #cmd-form { display: flex; align-items: center; padding: .5rem 1rem;
+              border-top: 1px solid var(--bd); }
+  #cmd-prompt { margin-right: .5rem; color: #6cb6ff; }
+  #cmd-input { flex: 1; background: transparent; border: none;
+               color: inherit; font-family: inherit; font-size: 1rem;
+               outline: none; }
+  .act { padding: .15rem 0; }
+  #login-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.85);
+                   display: none; align-items: center;
+                   justify-content: center; z-index: 100; }
+  #login-overlay.show { display: flex; }
+  #login-form { background: #161b22; padding: 2rem;
+                border: 1px solid var(--bd); border-radius: 6px;
+                min-width: 320px; }
+  #login-form h2 { margin: 0 0 .5rem 0; font-size: 1rem; }
+  #login-form input { width: 100%; padding: .5rem; margin: .5rem 0;
+                      background: #0d1117; border: 1px solid var(--bd);
+                      color: var(--fg); font-family: monospace; }
+  #login-form button { padding: .5rem 1rem; background: #238636;
+                       color: white; border: none; cursor: pointer;
+                       font-family: monospace; }
+  #login-form .error { color: #f85149; font-size: .85rem; min-height: 1.2em; }
+</style>
+</head>
+<body>
+
+<div id="login-overlay" class="show">
+  <form id="login-form">
+    <h2>SANDAN terminal — token required</h2>
+    <p class="sgr-meta">Paste the token from <code>data/token</code>.</p>
+    <input id="token-input" type="password" placeholder="token" autocomplete="off">
+    <button type="submit">Unlock</button>
+    <p class="error" id="login-error"></p>
+  </form>
+</div>
+
+<div id="axiom-bar"><div id="axiom-track">loading axioms…</div></div>
+<div id="prompt-line">sandan:0:— $ <span class="sgr-meta">…</span></div>
+
+<div id="main-split">
+  <div id="stream"></div>
+  <aside id="drawer"><p class="sgr-meta">drawer empty</p></aside>
+</div>
+
+<form id="cmd-form">
+  <span id="cmd-prompt">sandan:0:— $</span>
+  <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" autofocus>
+</form>
+
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+
+  const TOKEN_KEY = "sandan-token";
+  // Hardcoded verb list; kept in sync with term/commands.py HANDLERS.
+  // (commands.COMMANDS is available server-side but not exposed as a route.)
+  const VERBS = [
+    "axioms", "budget", "cover", "demo", "enter", "evidence", "files",
+    "help", "next", "paths", "pause", "read", "reject", "resume", "stage",
+    "stop", "verdict",
+  ];
+
+  let ws = null;
+  let wsDelay = 1000;
+  let knownHosts = new Set();
+
+  const $ = (id) => document.getElementById(id);
+  const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+  const setToken = (t) => sessionStorage.setItem(TOKEN_KEY, t);
+  const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
+
+  async function apiFetch(path, opts) {
+    opts = opts || {};
+    const token = getToken();
+    if (!token) throw new Error("no-token");
+    const headers = Object.assign({}, opts.headers || {});
+    headers["Authorization"] = "Bearer " + token;
+    const r = await fetch(path, Object.assign({}, opts, { headers }));
+    if (r.status === 401) { clearToken(); throw new Error("unauthorized"); }
+    return r;
+  }
+
+  // Server-sanitized HTML from speak/render.py + term/htmlsafe.py.
+  // CSP blocks inline scripts even if a sanitizer bug slipped through.
+  function appendToStream(html, cls) {
+    const s = $("stream");
+    const d = document.createElement("div");
+    d.className = "act" + (cls ? " " + cls : "");
+    d.innerHTML = html;
+    s.appendChild(d);
+    s.scrollTop = s.scrollHeight;
+  }
+
+  function setDrawer(html) {
+    const d = $("drawer");
+    d.textContent = "";
+    if (html) {
+      const wrap = document.createElement("div");
+      wrap.className = "drawer-content";
+      wrap.innerHTML = html;
+      d.appendChild(wrap);
+    } else {
+      const p = document.createElement("p");
+      p.className = "sgr-meta";
+      p.textContent = "drawer empty";
+      d.appendChild(p);
+    }
+  }
+
+  function updatePrompt(s) {
+    const host = (s.entry || "—").replace(/^https?:\/\//, "");
+    const txt = `sandan:${s.stage}:${host} $ `;
+    for (const id of ["prompt-line", "cmd-prompt"]) {
+      const el = $(id);
+      if (!el) continue;
+      el.textContent = txt;
+      const b = document.createElement("span");
+      b.className = "sgr-meta";
+      b.textContent = `${s.budget_balance} pts`;
+      el.appendChild(b);
+    }
+  }
+
+  async function refreshState() {
+    try {
+      const r = await apiFetch("/api/state");
+      updatePrompt(await r.json());
+    } catch (e) { /* silent */ }
+  }
+
+  async function loadAxioms() {
+    const track = $("axiom-track");
+    try {
+      const r = await apiFetch("/api/axioms");
+      const items = await r.json();
+      track.textContent = "";
+      for (const a of items) {
+        const s = document.createElement("span");
+        s.className = "axiom" + (a.status === "reserved" ? " axiom-reserved" : "");
+        s.textContent = `${a.id} ${a.text}` +
+                        (a.status === "reserved" ? " [reserved]" : "");
+        track.appendChild(s);
+        track.appendChild(document.createTextNode("   ·   "));
+      }
+    } catch (e) {
+      track.textContent = "axioms unavailable: " + e.message;
+    }
+  }
+
+  async function loadHosts() {
+    try {
+      const r = await apiFetch("/api/graph");
+      const g = await r.json();
+      knownHosts = new Set((g.nodes || []).map(n => `${n.host}:${n.port}`));
+    } catch (e) { /* silent */ }
+  }
+
+  function connectWS() {
+    const token = getToken();
+    if (!token) return;
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${proto}//${location.host}/ws/term`;
+    ws = new WebSocket(url, ["bearer", token]);
+
+    ws.addEventListener("open", () => {
+      wsDelay = 1000;
+      appendToStream(`<span class="sgr-meta">connected</span>`, "sgr-meta");
+      refreshState();
+      loadHosts();
+    });
+
+    ws.addEventListener("message", (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); }
+      catch (e) { appendToStream(ev.data, "sgr-meta"); return; }
+      const cls = msg.class || "";
+      if (msg.kind === "card") {
+        appendToStream(msg.html, cls);
+        if (msg.drawer) setDrawer(msg.drawer);
+        loadHosts();
+      } else {
+        appendToStream(msg.html, cls);
+      }
+    });
+
+    ws.addEventListener("close", (ev) => {
+      appendToStream(
+        `<span class="sgr-warn">disconnected (${ev.code}); reconnecting in ${wsDelay/1000}s</span>`,
+        ""
+      );
+      ws = null;
+      const delay = wsDelay;
+      wsDelay = Math.min(wsDelay * 2, 30000);   // 1s → 5s → 30s cap (spec §7)
+      setTimeout(connectWS, delay);
+    });
+
+    ws.addEventListener("error", () => {
+      appendToStream(`<span class="sgr-err">ws error</span>`, "");
+    });
+  }
+
+  function send(line) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      appendToStream(`<span class="sgr-err">not connected</span>`, "");
+      return;
+    }
+    ws.send(JSON.stringify({ type: "command", text: line }));
+  }
+
+  function tabComplete(input) {
+    const v = input.value;
+    if (v.indexOf(" ") === -1) {
+      const prefix = v.toLowerCase();
+      const hits = VERBS.filter(c => c.startsWith(prefix));
+      if (hits.length === 1) { input.value = hits[0] + " "; return; }
+      if (hits.length > 1) {
+        appendToStream(
+          `<span class="sgr-meta">${hits.join("  ")}</span>`, ""
+        );
+      }
+      return;
+    }
+    const words = v.split(/\s+/);
+    const last = words[words.length - 1];
+    const hits = [...knownHosts].filter(h => h.startsWith(last));
+    if (hits.length === 1) {
+      words[words.length - 1] = hits[0];
+      input.value = words.join(" ") + " ";
+    } else if (hits.length > 1) {
+      appendToStream(`<span class="sgr-meta">${hits.join("  ")}</span>`, "");
+    }
+  }
+
+  function init() {
+    loadAxioms();
+    loadHosts();
+    refreshState();
+    connectWS();
+
+    const input = $("cmd-input");
+    $("cmd-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const line = input.value.trim();
+      if (!line) return;
+      appendToStream(`<span class="sgr-meta">&gt; ${line}</span>`, "");
+      send(line);
+      input.value = "";
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") { e.preventDefault(); tabComplete(input); }
+    });
+    input.focus();
+
+    document.addEventListener("sandan:unlocked", () => { /* panels already loaded */ });
+  }
+
+  // login
+  const overlay = $("login-overlay");
+  const form    = $("login-form");
+  const input   = $("token-input");
+  const err     = $("login-error");
+
+  async function tryUnlock(token) {
+    setToken(token);
+    try {
+      const r = await fetch("/api/axioms",
+                            { headers: { "Authorization": "Bearer " + token } });
+      if (!r.ok) throw new Error("status " + r.status);
+      overlay.classList.remove("show");
+      init();
+      return true;
+    } catch (e) {
+      clearToken();
+      err.textContent = "unauthorized: " + e.message;
+      return false;
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const t = input.value.trim();
+    if (!t) { err.textContent = "token is empty"; return; }
+    tryUnlock(t);
+  });
+
+  if (getToken()) tryUnlock(getToken());
+})();
+</script>
+</body>
+</html>

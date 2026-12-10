@@ -1,0 +1,34 @@
+<section id="panel-axioms" class="panel">
+  <h2>AXIOMS <span class="sgr-meta">(A1–A16)</span></h2>
+  <ul id="axioms-list" style="list-style:none;padding:0;margin:0;">
+    <li class="sgr-meta">waiting for unlock…</li>
+  </ul>
+</section>
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+  async function load() {
+    const list = document.getElementById("axioms-list");
+    if (!list) return;
+    try {
+      const r = await window.SANDAN.apiFetch("/api/axioms");
+      const items = await r.json();
+      list.textContent = "";
+      for (const a of items) {
+        const li = document.createElement("li");
+        li.className = (a.status === "reserved") ? "reserved sgr-warn" : "sgr-info";
+        li.textContent = `${a.id}: ${a.text}` + (a.status === "reserved" ? " [reserved]" : "");
+        list.appendChild(li);
+      }
+    } catch (e) {
+      list.textContent = "";
+      const li = document.createElement("li");
+      li.className = "sgr-err";
+      li.textContent = "error: " + e.message;
+      list.appendChild(li);
+    }
+  }
+  document.addEventListener("sandan:unlocked", load);
+  if (window.SANDAN && window.SANDAN.getToken()) load();
+})();
+</script>

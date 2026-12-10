@@ -1,0 +1,71 @@
+<section id="panel-ledger" class="panel">
+  <h2>LEDGER <span class="sgr-meta">(A7 spend · A13 coverage)</span></h2>
+  <div id="ledger-body" class="sgr-meta">waiting for unlock…</div>
+</section>
+<script nonce="{{ nonce }}">
+(function () {
+  "use strict";
+  async function load() {
+    const body = document.getElementById("ledger-body");
+    if (!body) return;
+    body.textContent = "";
+    try {
+      const [sr, cr] = await Promise.all([
+        window.SANDAN.apiFetch("/api/state"),
+        window.SANDAN.apiFetch("/api/coverage"),
+      ]);
+      const s = await sr.json();
+      const c = await cr.json();
+
+      const spentPct = s.budget_total > 0
+        ? Math.max(0, Math.min(100, 100 - (s.budget_balance / s.budget_total) * 100))
+        : 0;
+
+      const wrap = document.createElement("div");
+      wrap.innerHTML =
+        `<p class="sgr-info">budget: ${s.budget_balance} / ${s.budget_total}</p>` +
+        `<div class="bar"><div style="width:${spentPct.toFixed(1)}%"></div></div>` +
+        `<p class="sgr-meta">acts=${s.acts_count}  cards=${s.cards_count}` +
+        (s.paused ? "  <span class=\"sgr-warn\">paused</span>" : "") +
+        (s.stopped ? "  <span class=\"sgr-err\">stopped</span>" : "") +
+        `</p>` +
+        `<p class="sgr-info">coverage: ${c.count} entries</p>`;
+      body.appendChild(wrap);
+
+      if (c.count) {
+        const tbl = document.createElement("table");
+        const th = document.createElement("tr");
+        th.innerHTML = "<th>entry</th><th>verdict</th><th>ts</th>";
+        tbl.appendChild(th);
+        for (const row of c.entries.slice(-20)) {
+          const tr = document.createElement("tr");
+          const cls =
+            row.verdict === "reachable" ? "sgr-ok" :
+            row.verdict === "refused" ? "sgr-err" : "sgr-warn";
+          for (const [val, klass] of [
+            [row.entry, "sgr-meta"],
+            [row.verdict, cls],
+            [row.ts || "", "sgr-meta"],
+          ]) {
+            const td = document.createElement("td");
+            td.className = klass;
+            td.textContent = val;
+            tr.appendChild(td);
+          }
+          tbl.appendChild(tr);
+        }
+        body.appendChild(tbl);
+      } else {
+        const p = document.createElement("p");
+        p.className = "sgr-meta";
+        p.textContent = "coverage empty (no stage has run)";
+        body.appendChild(p);
+      }
+    } catch (e) {
+      body.textContent = "error: " + e.message;
+    }
+  }
+  document.addEventListener("sandan:unlocked", load);
+  if (window.SANDAN && window.SANDAN.getToken()) load();
+})();
+</script>

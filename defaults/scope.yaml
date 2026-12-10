@@ -1,0 +1,28 @@
+# SANDAN scope file (spec 6.5).
+# EMPTY SCOPE: nothing runs. Boot succeeds, but every network action refuses
+# and writes a REFUSE act.
+#
+# To authorize a target, add entries under `authorized`. Only add targets you
+# are permitted to test. Entries are hosts, CIDRs, and ports.
+#
+# Example format (commented out, NOT active):
+#   authorized:
+#     - host: target.internal
+#       ports: [8080]
+#     - cidr: 10.20.0.0/24
+#       ports: [80, 443]
+
+authorized:
+  - host: pentest-ground.com
+    ports: [80, 443, 4280, 5013, 7001, 9000]
+
+  - host: 10.129.166.43
+    ports: [443]
+
+  # CIDR rules authorize any host whose DNS resolves into the range
+  - cidr: 10.20.0.0/24
+    ports: [80, 443]
+
+  # Your own server — safe first test target, no external authorization
+  - host: 127.0.0.1
+    ports: [8000]

@@ -1,0 +1,24 @@
+
+<!DOCTYPE html>
+<!-- sandan/views/fallback.html — minimal template.
+     Always works with zero network and zero scripts. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SANDAN — fallback</title>
+  <style>
+    body { font-family: monospace; background: #0d1117; color: #c9d1d9;
+           padding: 2rem; line-height: 1.5; }
+    pre  { white-space: pre-wrap; }
+    a    { color: #79c0ff; }
+  </style>
+</head>
+<body>
+  <!-- render plain-text act stream here as "[ACT TYPE] field". Never silent (spec 7). -->
+  <h1>SANDAN · fallback view</h1>
+  <p>Rich view failed to render. Core loop continues.</p>
+  <pre id="stream">SANDAN: fallback view active. No scripts, no data.</pre>
+  <p>Return to <a href="/">index</a> or <a href="/terminal">terminal</a>
+     once the shell is available.</p>
+</body>
+</html>

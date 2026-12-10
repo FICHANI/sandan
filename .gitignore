@@ -1,0 +1,45 @@
+# Runtime state — NEVER commit
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.snapshot.json
+*.snapshot.json.tmp
+logs/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+token
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.hypothesis/
+coverage.xml
+.coverage
+htmlcov/
+
+# Build / IDE
+build/
+dist/
+*.egg
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# OS
+Thumbs.db
+
+# Sandan-specific
+defaults/bootstrap.db
+sandan.snapshot.json

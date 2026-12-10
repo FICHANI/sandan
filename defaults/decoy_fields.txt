@@ -1,0 +1,8 @@
+# Decoy field names (spec 8). A4: a field in this list is decoy, not truth.
+# Fallback if file is missing: inline set in stages/s4_field.py.
+# TODO: confirm full list with owner. Pattern entries are regex-like.
+desk_note
+supervisor_note
+advisory
+FLAG
+flag{.*decoy.*}

@@ -1,0 +1,36 @@
+<!-- sandan/views/card.html — Evidence Card partial.
+     Rendered server-side by GET /cards/{id}. Autoescape on. -->
+<div class="card">
+  <div class="card-head">
+    <span class="sgr-verdict">CARD {{ card.id }}</span>
+    <span class="sgr-meta"> · stage {{ card.stage }}{% if card.action %} · {{ card.action }}{% endif %}</span>
+  </div>
+  <table class="card-table">
+    <tr><th>entry</th><td>{{ card.entry }}</td></tr>
+    <tr><th>link</th><td>
+      {% if card.link %}<span class="sgr-link">{{ card.link }}</span>
+      {% else %}<span class="sgr-meta">—</span>{% endif %}
+    </td></tr>
+    <tr><th>reachable</th><td class="{% if card.reachable is true %}sgr-ok{% elif card.reachable is false %}sgr-err{% else %}sgr-warn{% endif %}">
+      {% if card.reachable is true %}true
+      {% elif card.reachable is false %}false
+      {% else %}null (inconclusive){% endif %}
+    </td></tr>
+    <tr><th>verdict</th><td class="sgr-verdict">{{ card.verdict }}</td></tr>
+    {% if card.evidence and card.evidence.field %}
+    <tr><th>field</th><td class="sgr-find">{{ card.evidence.field }}</td></tr>
+    {% endif %}
+  </table>
+  {% if card.evidence %}
+  <details open>
+    <summary class="sgr-meta">evidence</summary>
+    <pre class="sgr-meta">{{ card.evidence | tojson(indent=2) }}</pre>
+  </details>
+  {% endif %}
+  {% if card.next %}
+  <details open>
+    <summary class="sgr-meta">next</summary>
+    <pre class="sgr-info">{{ card.next | tojson(indent=2) }}</pre>
+  </details>
+  {% endif %}
+</div>

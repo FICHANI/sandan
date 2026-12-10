@@ -1,0 +1,8 @@
+# Rev-1 oracle signal table (spec 8). One signal per line.
+# Format: SIGNAL | VERDICT | NOTE
+# Fallback if file is missing: inline dict in net/oracles.py.
+# Verdicts: finding | gated | stub | missing | inconclusive
+uvicorn | finding | uvicorn ASGI banner present
+int_parsing | finding | FastAPI/Starlette 422 validation signature
+Allow: | gated | method advertisement header
+OPTIONS 200 | gated | OPTIONS probe answered
